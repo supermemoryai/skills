@@ -176,7 +176,7 @@ Fields: `id`, `title`, `type`, `summary`, `content`, `metadata`, `system { statu
 
 ### `documents.update`
 
-Same options as `add` except `id` is positional. Sending `content` appends or diffs into the document.
+Same options as `add` except `id` is positional. Sending `content` replaces the canonical source; to append, call `add` with the existing `id`.
 
 ```ts
 await client.documents.update("user_alex", "pref-1", { metadata: { reviewed: true } })

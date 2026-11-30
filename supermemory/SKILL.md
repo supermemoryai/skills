@@ -25,7 +25,7 @@ This skill documents **v5**. The legacy v3 and v4 API is deprecated and shuts do
 - **Memory**: a fact extracted from documents. You never write memories directly; you add documents and the engine forms, updates, and versions them.
 - **Profile**: the maintained picture of a namespace's subject. `static` facts, `dynamic` recent context, and optional named `buckets`.
 - **Chunk**: a piece of source text. Search with `searchMode: "chunks"` for classic RAG over the raw content.
-- **Processing**: `add` returns `{ id, status }` and work continues in the background. `system.status` tracks extraction and indexing. `system.dreamingStatus` tracks memory formation and can finish minutes later. With the default `dreaming: "dynamic"`, a new namespace can show zero memories and an empty profile for several minutes. Use `dreaming: "instant"` in quickstarts, tests, and anywhere the next step reads memories right away. `instant` bills one extra operation per document.
+- **Processing**: `add` returns `{ id, status }` and work continues in the background. `system.status` tracks extraction and indexing. `system.dreamingStatus` tracks memory formation and can finish minutes later. With the default `dreaming: "dynamic"`, a new namespace can show zero memories and an empty profile for several minutes. Use `dreaming: "instant"` in quickstarts, tests, and anywhere the next step reads memories soon after; memories still form after `status` reaches `done`, so wait on `dreamingStatus` first. `instant` bills one extra operation per document.
 
 ## Canonical API surface
 
@@ -134,11 +134,11 @@ Operators: `eq`, `neq`, `gt`, `gte`, `lt`, `lte`, `contains`, `notContains`, `ar
 
 **RAG over a knowledge base.** Ingest with `taskType: "superrag"` when you want indexing without memory extraction. Query with `searchMode: "chunks"` and `include: { documents: true }` when the answer needs the source.
 
-**Multi-tenant.** One namespace per end user, or per user and project (`user_123`, `user_123_project_abc`). Shared company knowledge goes in its own namespace; read it with a second search and merge by score.
+**Multi-tenant.** One namespace per end user, or per user and project (`user_123`, `user_123_project_abc`). Shared company knowledge goes in its own namespace; read it with a second search and merge by `similarity`.
 
 **Forgetting.** Preview with `memories.forgetMatching(namespace, { query, dryRun: true })`, review `matches[].id`, then `memories.forget(namespace, { ids })`. Re-running the semantic request with `dryRun: false` can select a different set.
 
-**Waiting for processing.** Poll `documents.get(namespace, id)` until `system.status === "done"`. Memory formation under `dreaming: "dynamic"` can finish minutes later; the REST read exposes it as `system.dreamingStatus`, which the 5.0.x SDK types do not declare yet. If the next step reads memories or the profile, ingest with `dreaming: "instant"`.
+**Waiting for processing.** Poll `documents.get(namespace, id)` until `system.status === "done"` for search over chunks. Memories and the profile form after that: wait until `system.dreamingStatus` is no longer `"dreaming"` before reading them. `dreaming: "instant"` makes that take about a minute instead of several.
 
 ## Never emit
 

@@ -119,7 +119,7 @@ Relevant to this message:
     return text
 ```
 
-With the default `dreaming: "dynamic"`, memories from a new conversation appear after a few minutes. Pass `dreaming: "instant"` on `add` when the next turn must see them right away.
+With the default `dreaming: "dynamic"`, memories from a new conversation appear after a few minutes. Pass `dreaming: "instant"` on `add` when the next turn should see them within about a minute.
 
 ---
 
@@ -651,13 +651,13 @@ async function waitForMemories(namespace: string, id: string) {
   for (;;) {
     const doc = await memory.documents.get(namespace, id)
     if (doc.system.status === "failed") throw new Error(`document ${id} failed`)
-    if (doc.system.status === "done") return doc
+    if (doc.system.status === "done" && doc.system.dreamingStatus !== "dreaming") return doc
     await new Promise((r) => setTimeout(r, 2000))
   }
 }
 ```
 
-`system.status` covers extraction and indexing. Memory formation under `dreaming: "dynamic"` can finish minutes later; the REST document read exposes it as `system.dreamingStatus`, not yet in the 5.0.x SDK types. Ingest with `dreaming: "instant"` when the next step reads memories, and skip the wait in tests and quickstarts.
+`system.status` covers extraction and indexing. Memory formation starts after it reaches `done` and is tracked by `system.dreamingStatus`, even with `dreaming: "instant"`. Ingest with `dreaming: "instant"` when the next step reads memories, and keep the wait in tests and quickstarts.
 
 ## Next Steps
 

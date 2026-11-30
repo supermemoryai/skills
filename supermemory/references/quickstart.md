@@ -37,7 +37,7 @@ client = Supermemory()  # or Supermemory(api_key="...")
 
 ## Step 4: Add your first document
 
-Give the document a stable `id`. Repeating the same `id` later appends or diffs into that document instead of creating a new one. Use `dreaming: "instant"` so memories form within about a minute; the default `dynamic` batches extraction and can take several minutes on a fresh namespace.
+Give the document a stable `id`. Repeating the same `id` later appends or diffs into that document instead of creating a new one. Use `dreaming: "instant"` so memories form within about a minute; the default `dynamic` batches extraction and can take several minutes on a fresh namespace. Either way memories form after `add` returns, so wait for them before reading memories or the profile (Step 5).
 
 ```ts
 const { id, status } = await client.add("user_alex", {
@@ -62,14 +62,14 @@ The response is `{ id, status }`. `status` is `queued` when new work started, or
 
 ## Step 5: Wait for processing
 
-Processing is asynchronous. `system.status` tracks extraction and indexing. The REST response also carries `system.dreamingStatus`, which tracks memory formation and can finish minutes later under `dreaming: "dynamic"`. The 5.0.x SDK types do not declare that field yet, so SDK code polls `system.status` and uses `dreaming: "instant"` whenever the next step reads memories or the profile.
+Processing is asynchronous. `system.status` tracks extraction and indexing. `system.dreamingStatus` tracks memory formation, which starts only after `status` reaches `done`, so `status` can be `done` while memories and the profile are still empty, even with `dreaming: "instant"`. Before reading memories or the profile, wait until `dreamingStatus` is no longer `dreaming`.
 
 ```ts
 async function waitForDocument(namespace: string, id: string) {
   for (;;) {
     const doc = await client.documents.get(namespace, id)
     if (doc.system.status === "failed") throw new Error(`document ${id} failed`)
-    if (doc.system.status === "done") return doc
+    if (doc.system.status === "done" && doc.system.dreamingStatus !== "dreaming") return doc
     await new Promise((r) => setTimeout(r, 1000))
   }
 }
@@ -85,7 +85,7 @@ def wait_for_document(namespace: str, id: str):
         doc = client.documents.get(namespace, id)
         if doc.system.status == "failed":
             raise RuntimeError(f"document {id} failed")
-        if doc.system.status == "done":
+        if doc.system.status == "done" and doc.system.dreaming_status != "dreaming":
             return doc
         time.sleep(1)
 
@@ -117,7 +117,7 @@ const chunks = await client.search("user_alex", {
 const hybrid = await client.search("user_alex", { query: "meeting preferences" })
 
 for (const r of hybrid.results) {
-  console.log(r.memory ?? r.chunk, r.score)
+  console.log(r.memory ?? r.chunk, r.similarity)
 }
 ```
 
@@ -127,10 +127,10 @@ chunks = client.search("user_alex", query="meeting preferences", search_mode="ch
 hybrid = client.search("user_alex", query="meeting preferences")
 
 for r in hybrid.results:
-    print(r.memory or r.chunk, r.score)
+    print(r.memory or r.chunk, r.similarity)
 ```
 
-Each result carries `memory` or `chunk` (sometimes both), `score`, `system` timestamps, and `included` when requested. Branch on field presence. The response also has `searchTime` in milliseconds.
+Each result carries `memory` or `chunk` (sometimes both), `similarity`, `system` timestamps, and `included` when requested. Branch on field presence. The response also has `searchTime` in milliseconds.
 
 ## Step 7: Read the profile
 
@@ -197,7 +197,7 @@ A namespace is the isolation boundary. A document lives in exactly one.
 
 - One namespace per end user (`user_123`) is the default choice.
 - Use a compound name for per-project memory (`user_123_project_abc`).
-- Put shared company knowledge in its own namespace (`org_acme_kb`). Read it with a second search and merge by `score`.
+- Put shared company knowledge in its own namespace (`org_acme_kb`). Read it with a second search and merge by `similarity`.
 - Never pass two namespaces to one call and never guess the namespace from a document or memory id. A memory from another namespace returns `404`.
 
 Existing namespaces: `client.namespaces.list()` returns `{ namespaces, pagination }`.
@@ -325,7 +325,7 @@ client.documents.delete("user_alex", ids=["conv_2026_10_14"])
 
 | Symptom | Cause | Fix |
 | --- | --- | --- |
-| Search returns nothing right after `add` | Default `dreaming: "dynamic"` batches memory extraction | Add with `dreaming: "instant"`, or wait a few minutes; `GET /ns/{ns}/document/{id}` shows `system.dreamingStatus` |
+| Search returns nothing right after `add` | Default `dreaming: "dynamic"` batches memory extraction | Add with `dreaming: "instant"` and wait until `system.dreamingStatus` on `GET /ns/{ns}/document/{id}` is no longer `dreaming` |
 | Profile is empty on a new namespace | Same as above | Same as above |
 | `400` on a request | An option is in the wrong place, or a legacy field was sent | `GET` options go in the query string, `POST` options in the body. Remove legacy field names, see "Never emit" in SKILL.md |
 | `401` | Wrong or missing key | Check `SUPERMEMORY_API_KEY`, header is `Authorization: Bearer sm_...` |

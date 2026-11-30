@@ -164,12 +164,15 @@ import { withSupermemory } from "@supermemory/tools/openai"
 const openai = new OpenAI()
 
 export async function POST(req: Request) {
-  const { messages, conversationId, userId } = await req.json()
+  const { messages, conversationId } = await req.json()
+  const userId = await getUserId(req) // from your auth session, never from the request body
   const client = withSupermemory(openai, { namespace: userId, id: conversationId, mode: "full" })
   const completion = await client.chat.completions.create({ model: "gpt-4o-mini", messages })
   return Response.json({ message: completion.choices[0]?.message })
 }
 ```
+
+Take the namespace from the signed-in user, and check that the conversation belongs to them before using its id. A namespace sent by the client lets one user read another's memories.
 
 ### Function calling
 
